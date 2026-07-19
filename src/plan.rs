@@ -17,7 +17,11 @@ pub struct Selection {
     pub matched_builds: Vec<String>,
 }
 
-pub fn select_archive_files(entries: &[ArchiveEntry], game_dir: &Path) -> Result<Selection> {
+pub fn select_archive_files(
+    entries: &[ArchiveEntry],
+    game_dir: &Path,
+    api_dll: &str,
+) -> Result<Selection> {
     let mut root_files = Vec::new();
     let mut build_files = Vec::new();
     let mut available_builds = BTreeSet::new();
@@ -25,13 +29,15 @@ pub fn select_archive_files(entries: &[ArchiveEntry], game_dir: &Path) -> Result
     for entry in entries {
         let normalized = entry.filename.replace('\\', "/");
         match normalized.as_str() {
-            "lgc_api2.dll" | "platform64.dll" => root_files.push(to_plan(entry, &normalized)),
+            value if matches_core_file(value, api_dll) => {
+                root_files.push(to_plan(entry, &normalized))
+            }
             _ => {
                 let components: Vec<_> = normalized.split('/').collect();
                 if components.len() == 4
                     && components[0] == "bin"
                     && components[2] == "bin64"
-                    && matches!(components[3], "lgc_api2.dll" | "platform64.dll")
+                    && matches_core_file(components[3], api_dll)
                 {
                     available_builds.insert(components[1].to_owned());
                     build_files.push((components[1].to_owned(), to_plan(entry, &normalized)));
@@ -42,7 +48,7 @@ pub fn select_archive_files(entries: &[ArchiveEntry], game_dir: &Path) -> Result
 
     if root_files.len() != 2 {
         bail!(
-            "locale 归档应包含根目录 lgc_api2.dll 和 platform64.dll，实际找到 {} 个",
+            "locale 归档应包含根目录 {api_dll} 和 platform64.dll，实际找到 {} 个",
             root_files.len()
         );
     }
@@ -78,6 +84,10 @@ pub fn select_archive_files(entries: &[ArchiveEntry], game_dir: &Path) -> Result
     })
 }
 
+fn matches_core_file(name: &str, api_dll: &str) -> bool {
+    name == api_dll || name == "platform64.dll"
+}
+
 fn to_plan(entry: &ArchiveEntry, normalized: &str) -> PlannedArchiveFile {
     PlannedArchiveFile {
         archive_name: entry.filename.clone(),
@@ -110,8 +120,23 @@ mod tests {
             entry("bin/200/bin64/lgc_api2.dll"),
             entry("bin/200/bin64/platform64.dll"),
         ];
-        let selected = select_archive_files(&entries, temp.path()).unwrap();
+        let selected = select_archive_files(&entries, temp.path(), "lgc_api2.dll").unwrap();
         assert_eq!(selected.available_builds, ["100", "200"]);
+        assert_eq!(selected.matched_builds, ["100"]);
+        assert_eq!(selected.files.len(), 4);
+    }
+
+    #[test]
+    fn selects_wgc_core_files() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(temp.path().join(r"bin\100")).unwrap();
+        let entries = vec![
+            entry("wgc_api.dll"),
+            entry("platform64.dll"),
+            entry("bin/100/bin64/wgc_api.dll"),
+            entry("bin/100/bin64/platform64.dll"),
+        ];
+        let selected = select_archive_files(&entries, temp.path(), "wgc_api.dll").unwrap();
         assert_eq!(selected.matched_builds, ["100"]);
         assert_eq!(selected.files.len(), 4);
     }

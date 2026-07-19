@@ -5,7 +5,39 @@ use gc_download::types::{Game, Manifest};
 
 const PARTS: [&str; 4] = ["client", "hotfix", "locale", "sdcontent"];
 
-pub fn render_game_info(game: &Game, manifest: &Manifest) -> Result<String> {
+pub struct GameInfoProfile {
+    pub id: &'static str,
+    pub publisher: &'static str,
+    pub protocol_version: &'static str,
+    pub localization: &'static str,
+    pub content_localizations: &'static str,
+    pub available_languages: &'static str,
+}
+
+pub const MK_PROFILE: GameInfoProfile = GameInfoProfile {
+    id: "MK.RU.PRODUCTION",
+    publisher: "lesta",
+    protocol_version: "2.17",
+    localization: "RU",
+    content_localizations:
+        "            <content_localization realm=\"ru\">ru</content_localization>",
+    available_languages: "            <language_id>ru</language_id>",
+};
+
+pub const WOWS_PROFILE: GameInfoProfile = GameInfoProfile {
+    id: "WOWS.WW.PRODUCTION",
+    publisher: "wargaming",
+    protocol_version: "2.16",
+    localization: "EN",
+    content_localizations: "            <content_localization realm=\"asia\">en</content_localization>\n            <content_localization realm=\"eu\">en</content_localization>\n            <content_localization realm=\"na\">en</content_localization>",
+    available_languages: "            <language_id>en</language_id>\n            <language_id>es_mx</language_id>\n            <language_id>pt_br</language_id>\n            <language_id>zh_sg</language_id>",
+};
+
+pub fn render_game_info(
+    game: &Game,
+    manifest: &Manifest,
+    profile: &GameInfoProfile,
+) -> Result<String> {
     let latest = manifest
         .latest_version
         .as_deref()
@@ -28,14 +60,14 @@ pub fn render_game_info(game: &Game, manifest: &Manifest) -> Result<String> {
 
     Ok(format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
-<protocol wgc_publisher_id="lesta" version="2.17" name="game_info">
+<protocol wgc_publisher_id="{publisher}" version="{protocol_version}" name="game_info">
     <game>
-        <id>MK.RU.PRODUCTION</id>
+        <id>{id}</id>
         <index>0</index>
         <installed>true</installed>
-        <localization>RU</localization>
+        <localization>{localization}</localization>
         <content_localizations>
-            <content_localization realm="ru">ru</content_localization>
+{content_localizations}
         </content_localizations>
         <client_type>high</client_type>
         <show_guide>false</show_guide>
@@ -52,15 +84,72 @@ pub fn render_game_info(game: &Game, manifest: &Manifest) -> Result<String> {
         <in_game_overlay>true</in_game_overlay>
         <accepted_preinstalls/>
         <available_content_languages>
-            <language_id>ru</language_id>
+{available_languages}
         </available_content_languages>
     </game>
 </protocol>
-"#
+"#,
+        publisher = profile.publisher,
+        protocol_version = profile.protocol_version,
+        id = profile.id,
+        localization = profile.localization,
+        content_localizations = profile.content_localizations,
+        available_languages = profile.available_languages,
     ))
 }
 
 fn windows_filetime_now() -> Result<u64> {
     let unix = SystemTime::now().duration_since(UNIX_EPOCH)?;
     Ok((unix.as_secs() + 11_644_473_600) * 10_000_000 + unix.subsec_nanos() as u64 / 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use gc_download::types::{Game, Manifest, PatchPart};
+
+    use super::*;
+
+    fn fixture() -> (Game, Manifest) {
+        let game = Game {
+            app_id: "WOWS.WW.PRODUCTION".into(),
+            api_base: "https://wgus-eu.wargaming.net/api/v1".into(),
+            game_name: "World of Warships".into(),
+            region_name: "Worldwide".into(),
+        };
+        let patches = PARTS
+            .into_iter()
+            .map(|part| {
+                (
+                    part.to_owned(),
+                    PatchPart {
+                        part: part.to_owned(),
+                        version_from: "0".into(),
+                        version_to: "15.6.0.0.12830008".into(),
+                        files: Vec::new(),
+                    },
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        let manifest = Manifest {
+            latest_version: Some("15.6.0.0.12830008".into()),
+            metadata_version: String::new(),
+            chain_id: String::new(),
+            patches,
+        };
+        (game, manifest)
+    }
+
+    #[test]
+    fn uses_game_center_specific_protocol_versions() {
+        let (game, manifest) = fixture();
+        let mk = render_game_info(&game, &manifest, &MK_PROFILE).unwrap();
+        let wows = render_game_info(&game, &manifest, &WOWS_PROFILE).unwrap();
+        assert!(mk.contains(r#"version="2.17""#));
+        assert!(mk.contains(r#"wgc_publisher_id="lesta""#));
+        assert!(wows.contains(r#"version="2.16""#));
+        assert!(wows.contains(r#"wgc_publisher_id="wargaming""#));
+        assert!(wows.contains("<id>WOWS.WW.PRODUCTION</id>"));
+    }
 }
