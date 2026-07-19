@@ -12,6 +12,14 @@
 cargo run --release -- "D:\Games\KorabliFromSteam"
 ```
 
+默认使用 Mir Korabley 转换流程，也可以显式指定：
+
+```powershell
+korabley-steam2lgc.exe --game mk "D:\Games\KorabliFromSteam"
+```
+
+`--game wows` 已作为 World of Warships 的预留入口，目前会提示该流程尚未实现。
+
 如果无法自动定位 Lesta Game Center：
 
 ```powershell

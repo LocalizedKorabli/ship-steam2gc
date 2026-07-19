@@ -11,7 +11,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use gc_download::api::{get_manifest, resolve_game};
 use gc_download::remote_file::RemoteFile;
 use gc_download::sevenz::{extract_entry, parse_archive_index};
@@ -35,7 +35,11 @@ const APP_TYPE_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
     about = "Convert a Steam Mir Korabley client for Lesta Game Center"
 )]
 struct Cli {
-    /// Steam Mir Korabley installation directory
+    /// Game conversion workflow
+    #[arg(long, value_enum, default_value_t = GameKind::Mk)]
+    game: GameKind,
+
+    /// Steam game installation directory
     game_dir: Option<PathBuf>,
 
     /// Lesta Game Center directory (the directory containing lgc.exe)
@@ -45,6 +49,13 @@ struct Cli {
     /// Continue without prompting when no archive build matches the Steam client
     #[arg(long)]
     force_no_build: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+enum GameKind {
+    #[default]
+    Mk,
+    Wows,
 }
 
 #[tokio::main]
@@ -61,7 +72,7 @@ async fn main() {
                 std::process::exit(error.exit_code());
             }
         };
-        if cli.game_dir.is_none() {
+        if cli.game_dir.is_none() && matches!(cli.game, GameKind::Mk) {
             cli.game_dir = Some(prompt_game_dir()?);
         }
         run(cli).await
@@ -87,6 +98,15 @@ async fn main() {
 }
 
 async fn run(cli: Cli) -> Result<()> {
+    match cli.game {
+        GameKind::Mk => run_korabley(cli).await,
+        GameKind::Wows => {
+            bail!("World of Warships 转换流程尚未实现")
+        }
+    }
+}
+
+async fn run_korabley(cli: Cli) -> Result<()> {
     let game_dir = cli.game_dir.context("未指定游戏目录")?;
     validate_game_dir(&game_dir)?;
     let lgc_api = lgc::find_lgc_api(cli.lgc_dir.as_deref())?;
