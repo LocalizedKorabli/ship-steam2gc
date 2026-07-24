@@ -243,6 +243,18 @@ impl Text {
         }
     }
 
+    pub fn license(self) -> &'static str {
+        match self.language {
+            Language::Zh => "许可证",
+            Language::ZhTw => "授權條款",
+            Language::En => "License",
+            Language::Ru => "Лицензия",
+            Language::Ja => "ライセンス",
+            Language::De => "Lizenz",
+            Language::Es => "Licencia",
+        }
+    }
+
     pub fn game(self) -> &'static str {
         match self.language {
             Language::Zh => "游戏",

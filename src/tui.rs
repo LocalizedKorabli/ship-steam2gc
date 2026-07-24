@@ -469,6 +469,8 @@ impl App {
                     Line::from(""),
                     Line::from(format!("{}:", text.github_repository())),
                     Line::from("https://github.com/LocalizedKorabli/ship-steam2gc"),
+                    Line::from(""),
+                    Line::from(format!("{}: GNU AGPL v3.0", text.license())),
                 ];
                 frame.render_widget(
                     Paragraph::new(content).alignment(Alignment::Center).block(
@@ -898,6 +900,7 @@ mod tests {
         let output = rendered(&terminal);
         assert!(output.contains(env!("CARGO_PKG_VERSION")));
         assert!(output.contains("LocalizedKorabli/ship-steam2gc"));
+        assert!(output.contains("GNU AGPL v3.0"));
         assert!(output.contains("Esc: Return to actions"));
     }
 

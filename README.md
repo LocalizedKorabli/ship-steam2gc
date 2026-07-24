@@ -2,6 +2,8 @@
 
 应用标识：`org.localizedkorabli.ship-steam2gc`
 
+许可证：GNU Affero General Public License v3.0 only（`AGPL-3.0-only`）
+
 将 Steam 下载的舰船游戏客户端转换为可由对应 GameCenter 导入和管理的客户端。
 目前支持 Mir Korabley 和 World of Warships。
 
